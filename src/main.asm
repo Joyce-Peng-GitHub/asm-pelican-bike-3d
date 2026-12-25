@@ -62,11 +62,11 @@ extern glPixelStorei
 extern glReadPixels
 
 section .bss
-    align 16
+    alignb 16
     global win_width, win_height, world_time, frame_dt, game_running
     global key_up, key_down, key_left, key_right, key_jump, key_scoop
     global jump_pressed, spit_pressed, turbo_pressed, bell_pressed
-    global trick_pressed, cam_pressed, mode_pressed, reset_pressed
+    global trick_pressed, cam_pressed, mode_pressed, reset_pressed, tut_pressed
     global help_visible, autopilot_on
 
     win_width           resd 1
@@ -89,6 +89,7 @@ section .bss
     cam_pressed         resd 1
     mode_pressed        resd 1
     reset_pressed       resd 1
+    tut_pressed         resd 1
     help_visible        resd 1
     autopilot_on        resd 1
 
@@ -120,6 +121,7 @@ section .data
     arg_shot            db "--screenshot", 0
     arg_frames          db "--frames", 0
     arg_cam             db "--cam", 0
+    arg_tut             db "--tut", 0
     ppm_mode_wb         db "wb", 0
     ppm_header_fmt      db "P6", 10, "%d %d", 10, "255", 10, 0
 
@@ -383,10 +385,18 @@ handle_key_event:
 
 .k_reset:
     cmp  rdi, 'r'
-    jne  .k_help
+    jne  .k_tut
     test esi, esi
     jz   .k_done
     mov  dword [reset_pressed], 1
+    ret
+
+.k_tut:
+    cmp  rdi, 't'
+    jne  .k_help
+    test esi, esi
+    jz   .k_done
+    mov  dword [tut_pressed], 1
     ret
 
 .k_help:
@@ -429,10 +439,11 @@ main:
     mov  dword [win_height], INIT_WIN_HEIGHT
     mov  dword [help_visible], 1
     mov  dword [autopilot_on], 0
+    mov  dword [tutorial_stage], TUT_WELCOME
     mov  qword [screenshot_path], 0
     mov  dword [max_run_frames], 0
 
-    ; --- Parse CLI Arguments (--demo, --screenshot <file>, --frames <N>, --cam <0..2>) ---
+    ; --- Parse CLI Arguments (--demo, --screenshot <file>, --frames <N>, --cam <0..2>, --tut <0..7>) ---
     mov  ebx, 1
 .arg_loop:
     cmp  ebx, r12d
@@ -444,6 +455,7 @@ main:
     test eax, eax
     jnz  .chk_arg_shot
     mov  dword [autopilot_on], 1
+    mov  dword [tutorial_stage], TUT_DONE
     inc  ebx
     jmp  .arg_loop
 
@@ -485,13 +497,28 @@ main:
     lea  rsi, [arg_cam]
     call strcmp wrt ..plt
     test eax, eax
-    jnz  .arg_nxt
+    jnz  .chk_arg_tut
     inc  ebx
     cmp  ebx, r12d
     jge  .args_done
     mov  rdi, [r13 + rbx * 8]
     call atoi wrt ..plt
     mov  [cam_mode], eax
+    inc  ebx
+    jmp  .arg_loop
+
+.chk_arg_tut:
+    mov  rdi, [r13 + rbx * 8]
+    lea  rsi, [arg_tut]
+    call strcmp wrt ..plt
+    test eax, eax
+    jnz  .arg_nxt
+    inc  ebx
+    cmp  ebx, r12d
+    jge  .args_done
+    mov  rdi, [r13 + rbx * 8]
+    call atoi wrt ..plt
+    mov  [tutorial_stage], eax
 .arg_nxt:
     inc  ebx
     jmp  .arg_loop

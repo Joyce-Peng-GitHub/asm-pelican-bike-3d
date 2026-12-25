@@ -15,8 +15,9 @@ extern cosf
 extern atan2f
 
 section .bss
-    align 16
+    alignb 16
     ; --- Global Game & Player State ---
+    global tutorial_stage, tutorial_progress, context_hint_id
     global game_over, zen_mode, cam_mode
     global score, high_score, deliveries_made, seals_completed
     global combo_count, combo_timer, shift_timer
@@ -37,6 +38,9 @@ section .bss
     global ramps_data, rings_data, fish_data, seals_data
     global proj_data, foes_data, particles_data, props_data
 
+    tutorial_stage      resd 1
+    tutorial_progress   resd 1
+    context_hint_id     resd 1
     game_over           resd 1
     zen_mode            resd 1
     cam_mode            resd 1
@@ -95,7 +99,7 @@ section .bss
     next_seal_idx       resd 1
     cam_initialized     resd 1
 
-    align 16
+    alignb 16
     ramps_data          resb (MAX_RAMPS * RAMP_STRIDE)
     rings_data          resb (MAX_RINGS * RING_STRIDE)
     fish_data           resb (MAX_FISH * FISH_STRIDE)
@@ -274,6 +278,8 @@ reset_game_session:
     mov  dword [banner_id], BANNER_NONE
     mov  dword [banner_timer], 0
     mov  dword [screen_shake], 0
+    mov  dword [tutorial_progress], 0
+    mov  dword [context_hint_id], CTX_HINT_DEFAULT
 
     ; Place Pelican + Bike on East Coastal Road facing North (+Z)!
     mov  eax, __float32__(56.0)
@@ -727,6 +733,40 @@ update_gameplay:
     mov  dword [game_over], 0
 .no_mode_sw:
 
+    ; Toggle / Skip Interactive Tutorial (`T` key)!
+    cmp  dword [tut_pressed], 0
+    je   .no_tut_sw
+    mov  dword [tut_pressed], 0
+    cmp  dword [tutorial_stage], TUT_DONE
+    jge  .restart_tut
+    ; Currently in tutorial -> skip to active 90s Express Shift!
+    mov  dword [tutorial_stage], TUT_DONE
+    mov  dword [tutorial_progress], 0
+    mov  eax, __float32__(90.0)
+    mov  [shift_timer], eax
+    mov  edi, BANNER_TUT_GRADUATE
+    mov  eax, __float32__(3.2)
+    movd xmm0, eax
+    call trigger_banner
+    jmp  .no_tut_sw
+.restart_tut:
+    mov  dword [tutorial_stage], TUT_STEP_RIDE
+    mov  dword [tutorial_progress], 0
+    mov  dword [game_over], 0
+.no_tut_sw:
+
+    ; If on initial Welcome Briefing screen (TUT_WELCOME = 0), pause bike until [SPACE] or [ENTER]!
+    cmp  dword [tutorial_stage], TUT_WELCOME
+    jne  .not_welcome_screen
+    mov  eax, [jump_pressed]
+    or   eax, [spit_pressed]
+    jz   .update_cam_only
+    mov  dword [jump_pressed], 0
+    mov  dword [spit_pressed], 0
+    mov  dword [tutorial_stage], TUT_STEP_RIDE
+    mov  dword [tutorial_progress], 0
+.not_welcome_screen:
+
     cmp  dword [reset_pressed], 0
     je   .chk_gameover_restart
     mov  dword [reset_pressed], 0
@@ -745,10 +785,12 @@ update_gameplay:
     call reset_game_session
 
 .sim_active:
-    ; --- Shift Timer, Banner Timer, Combo Timer, Screen Shake ---
+    ; --- Shift Timer (frozen during tutorial!), Banner Timer, Combo Timer, Screen Shake ---
     movss xmm0, [rbp - 4]       ; dt
     cmp  dword [zen_mode], 0
     jne  .timers_tick
+    cmp  dword [tutorial_stage], TUT_DONE
+    jl   .timers_tick
     movss xmm1, [shift_timer]
     subss xmm1, xmm0
     ucomiss xmm1, [g_zero]
@@ -2388,7 +2430,7 @@ update_gameplay:
     xor  r12d, r12d
 .part_upd_loop:
     cmp  r12d, MAX_PARTICLES
-    jge  .update_cam_only
+    jge  .update_tutorial_and_hints
 
     movss xmm0, [rbx + 40]
     ucomiss xmm0, [g_zero]
@@ -2420,6 +2462,273 @@ update_gameplay:
     add  rbx, PART_STRIDE
     inc  r12d
     jmp  .part_upd_loop
+
+    ; =========================================================================
+    ; 8B. INTERACTIVE 6-STEP TUTORIAL PROGRESSION & SMART CONTEXTUAL HINTS!
+    ; =========================================================================
+.update_tutorial_and_hints:
+    mov  eax, [tutorial_stage]
+    cmp  eax, TUT_STEP_RIDE
+    je   .tut_s1_ride
+    cmp  eax, TUT_STEP_SCOOP
+    je   .tut_s2_scoop
+    cmp  eax, TUT_STEP_GLIDE
+    je   .tut_s3_glide
+    cmp  eax, TUT_STEP_BELL
+    je   .tut_s4_bell
+    cmp  eax, TUT_STEP_DELIVER
+    je   .tut_s5_deliver
+    cmp  eax, TUT_STEP_TURBO
+    je   .tut_s6_turbo
+    jmp  .compute_ctx_hint
+
+.tut_s1_ride:
+    ; Step 1/6: Ride at least 14 meters using W/S + A/D!
+    movss xmm0, [bike_speed]
+    ucomiss xmm0, [g_zero]
+    jae  .t1_abs
+    movss xmm1, [g_zero]
+    subss xmm1, xmm0
+    movaps xmm0, xmm1
+.t1_abs:
+    mulss xmm0, [rbp - 4]
+    mov   eax, __float32__(0.0714286) ; 1 / 14.0m
+    movd  xmm1, eax
+    mulss xmm0, xmm1
+    addss xmm0, [tutorial_progress]
+    movss [tutorial_progress], xmm0
+    ucomiss xmm0, [g_one]
+    jb    .compute_ctx_hint
+    mov   dword [tutorial_stage], TUT_STEP_SCOOP
+    mov   dword [tutorial_progress], 0
+    jmp   .compute_ctx_hint
+
+.tut_s2_scoop:
+    ; Step 2/6: Hold [J]/[SHIFT] to open giant beak and scoop at least 1 fish!
+    cmp  dword [pouch_fish], 1
+    jge  .t2_done
+    movss xmm0, [beak_open]
+    mulss xmm0, [g_half]
+    maxss xmm0, [tutorial_progress]
+    movss [tutorial_progress], xmm0
+    jmp   .compute_ctx_hint
+.t2_done:
+    mov   dword [tutorial_stage], TUT_STEP_GLIDE
+    mov   dword [tutorial_progress], 0
+    jmp   .compute_ctx_hint
+
+.tut_s3_glide:
+    ; Step 3/6: Jump or hit a ramp and hold [SPACE] in mid-air to Wing-Glide!
+    cmp  dword [bike_grounded], 0
+    jne  .compute_ctx_hint
+    movss xmm0, [wing_spread]
+    mov   eax, __float32__(0.55)
+    movd  xmm1, eax
+    ucomiss xmm0, xmm1
+    jb    .compute_ctx_hint
+    movss xmm0, [rbp - 4]
+    mov   eax, __float32__(2.5) ; 0.40s of wing-gliding!
+    movd  xmm1, eax
+    mulss xmm0, xmm1
+    addss xmm0, [tutorial_progress]
+    movss [tutorial_progress], xmm0
+    ucomiss xmm0, [g_one]
+    jb    .compute_ctx_hint
+    mov   dword [tutorial_stage], TUT_STEP_BELL
+    mov   dword [tutorial_progress], 0
+    jmp   .compute_ctx_hint
+
+.tut_s4_bell:
+    ; Step 4/6: Press [B] to ring your bicycle bell + pelican honk shockwave!
+    movss xmm0, [bell_wave_timer]
+    ucomiss xmm0, [g_zero]
+    jbe   .compute_ctx_hint
+    mov   dword [tutorial_stage], TUT_STEP_DELIVER
+    mov   dword [tutorial_progress], 0
+    ; Ensure player has at least 1 fish ready if they want to test spitting right away,
+    ; or let them scoop if 0 (shown in Step 5 prompt!)
+    jmp   .compute_ctx_hint
+
+.tut_s5_deliver:
+    ; Step 5/6: Follow top compass arrow to a Hungry Seal and press [K]/[F]/[ENTER]!
+    cmp  dword [deliveries_made], 1
+    jge  .t5_done
+    xorps xmm0, xmm0
+    cmp  dword [pouch_fish], 0
+    jle  .t5_prog
+    mov  eax, __float32__(0.45)
+    movd xmm0, eax
+.t5_prog:
+    movss [tutorial_progress], xmm0
+    jmp   .compute_ctx_hint
+.t5_done:
+    mov   dword [tutorial_stage], TUT_STEP_TURBO
+    mov   dword [tutorial_progress], 0
+    mov   dword [puffer_ready], 1   ; Grant complimentary Puffer charge to practice Step 6!
+    jmp   .compute_ctx_hint
+
+.tut_s6_turbo:
+    ; Step 6/6: Press [L] or [CTRL] to unleash Pufferfish Turbo Jet!
+    movss xmm0, [turbo_timer]
+    ucomiss xmm0, [g_zero]
+    jbe   .t6_waiting
+    movss xmm0, [rbp - 4]
+    addss xmm0, [tutorial_progress]
+    movss [tutorial_progress], xmm0
+    ucomiss xmm0, [g_one]
+    jb    .compute_ctx_hint
+    ; GRADUATED TUTORIAL! Reset fresh 90s Express Shift timer!
+    mov   dword [tutorial_stage], TUT_DONE
+    mov   dword [tutorial_progress], 0
+    mov   eax, __float32__(90.0)
+    mov   [shift_timer], eax
+    mov   edi, BANNER_TUT_GRADUATE
+    mov   eax, __float32__(3.6)
+    movd  xmm0, eax
+    call  trigger_banner
+    jmp   .compute_ctx_hint
+.t6_waiting:
+    cmp   dword [puffer_ready], 0
+    je    .compute_ctx_hint
+    mov   eax, __float32__(0.45)
+    movd  xmm0, eax
+    maxss xmm0, [tutorial_progress]
+    movss [tutorial_progress], xmm0
+
+    ; --- Smart Contextual Coach Detector (Live Situation-Aware Tactical Hints!) ---
+.compute_ctx_hint:
+    ; 1. Puffer-Jet Active -> highlight lagoon water hydroplaning!
+    movss xmm0, [turbo_timer]
+    ucomiss xmm0, [g_zero]
+    jbe   .ctx_chk_foes
+    mov   dword [context_hint_id], CTX_HINT_TURBO_WATER
+    jmp   .update_cam_only
+
+.ctx_chk_foes:
+    ; 2. Scan nearby Pirate Seagulls (<16m while holding fish) & Giant Red Crabs (<14m)
+    lea  rbx, [foes_data]
+    xor  ecx, ecx
+.ctx_foe_loop:
+    cmp  ecx, MAX_FOES
+    jge  .ctx_chk_air
+    movss xmm0, [rbx + 28]      ; stunned?
+    ucomiss xmm0, [g_zero]
+    ja   .ctx_foe_nxt
+
+    movss xmm0, [rbx + 0]
+    subss xmm0, [bike_x]
+    mulss xmm0, xmm0
+    movss xmm1, [rbx + 8]
+    subss xmm1, [bike_z]
+    mulss xmm1, xmm1
+    addss xmm0, xmm1
+
+    cmp  dword [rbx + 32], FOE_TYPE_SEAGULL
+    jne  .ctx_is_crab
+    cmp  dword [pouch_fish], 1
+    jl   .ctx_foe_nxt
+    mov  eax, __float32__(256.0) ; 16m^2
+    movd xmm1, eax
+    ucomiss xmm0, xmm1
+    ja   .ctx_foe_nxt
+    mov  dword [context_hint_id], CTX_HINT_SEAGULL_NEAR
+    jmp  .update_cam_only
+
+.ctx_is_crab:
+    mov  eax, __float32__(196.0) ; 14m^2
+    movd xmm1, eax
+    ucomiss xmm0, xmm1
+    ja   .ctx_foe_nxt
+    mov  dword [context_hint_id], CTX_HINT_CRAB_NEAR
+    jmp  .update_cam_only
+
+.ctx_foe_nxt:
+    add  rbx, FOE_STRIDE
+    inc  ecx
+    jmp  .ctx_foe_loop
+
+.ctx_chk_air:
+    ; 3. Currently airborne?
+    cmp  dword [bike_grounded], 0
+    jne  .ctx_chk_seals
+    mov  dword [context_hint_id], CTX_HINT_AIRBORNE
+    jmp  .update_cam_only
+
+.ctx_chk_seals:
+    ; 4. Active Hungry Seal within 25m delivery range?
+    lea  rbx, [seals_data]
+    xor  ecx, ecx
+.ctx_seal_loop:
+    cmp  ecx, MAX_SEALS
+    jge  .ctx_chk_puffer
+    cmp  dword [rbx + 16], 0
+    je   .ctx_seal_nxt
+    movss xmm0, [rbx + 0]
+    subss xmm0, [bike_x]
+    mulss xmm0, xmm0
+    movss xmm1, [rbx + 8]
+    subss xmm1, [bike_z]
+    mulss xmm1, xmm1
+    addss xmm0, xmm1
+    mov  eax, __float32__(625.0) ; 25m^2
+    movd xmm1, eax
+    ucomiss xmm0, xmm1
+    ja   .ctx_seal_nxt
+
+    cmp  dword [pouch_fish], 0
+    jle  .ctx_seal_empty
+    mov  dword [context_hint_id], CTX_HINT_SEAL_READY
+    jmp  .update_cam_only
+.ctx_seal_empty:
+    mov  dword [context_hint_id], CTX_HINT_SEAL_NEED_FISH
+    jmp  .update_cam_only
+
+.ctx_seal_nxt:
+    add  rbx, SEAL_STRIDE
+    inc  ecx
+    jmp  .ctx_seal_loop
+
+.ctx_chk_puffer:
+    ; 5. Puffer-Jet Charged & Ready?
+    cmp  dword [puffer_ready], 0
+    je   .ctx_chk_heavy
+    mov  dword [context_hint_id], CTX_HINT_PUFFER_READY
+    jmp  .update_cam_only
+
+.ctx_chk_heavy:
+    ; 6. Heavy Throat Pouch (6+/8)?
+    cmp  dword [pouch_fish], 6
+    jl   .ctx_chk_ramp
+    mov  dword [context_hint_id], CTX_HINT_POUCH_HEAVY
+    jmp  .update_cam_only
+
+.ctx_chk_ramp:
+    ; 7. Stunt Ramp nearby (< 16m)?
+    lea  rbx, [ramps_data]
+    xor  ecx, ecx
+.ctx_ramp_loop:
+    cmp  ecx, MAX_RAMPS
+    jge  .ctx_default
+    movss xmm0, [rbx + 0]
+    subss xmm0, [bike_x]
+    mulss xmm0, xmm0
+    movss xmm1, [rbx + 4]
+    subss xmm1, [bike_z]
+    mulss xmm1, xmm1
+    addss xmm0, xmm1
+    mov  eax, __float32__(240.0)
+    movd xmm1, eax
+    ucomiss xmm0, xmm1
+    ja   .ctx_ramp_nxt
+    mov  dword [context_hint_id], CTX_HINT_RAMP_AHEAD
+    jmp  .update_cam_only
+.ctx_ramp_nxt:
+    add  rbx, RAMP_STRIDE
+    inc  ecx
+    jmp  .ctx_ramp_loop
+
+.ctx_default:
+    mov  dword [context_hint_id], CTX_HINT_DEFAULT
 
     ; =========================================================================
     ; 9. 3-MODE DYNAMIC CAMERA (Chase Cam / Side Action Cam / First-Person Beak!)

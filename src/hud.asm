@@ -1,12 +1,7 @@
 ; =============================================================================
-; hud.asm - Crisp 5x7 Pixel-Quad Font Renderer & Arcade 2D Dashboard Overlay
-; Features:
-;   - Self-contained 5x7 ASCII font (32..95, 8 bytes/glyph) with drop-shadows
-;   - Score, Combo Multiplier, Express Shift Timer / Zen Mode indicator
-;   - Live Rotating 2D Delivery Compass Arrow + Distance to Nearest Hungry Seal!
-;   - Visual 8-Slot Throat Pouch Fish Meter + Puffer-Jet Turbo Indicator
-;   - Speedometer (KM/H), Wing-Glide Stamina Bar, Action Callout Banners,
-;     Controls Quick-Guide Card [F1], and Shift Complete Rank Summary!
+; hud.asm - Crisp 5x7 Pixel-Quad Font Renderer, Welcome Briefing, 6-Step
+;           Interactive Tutorial Cards, Two-Line Detailed Banners & Smart Coach
+; Pure Intel-syntax x86-64 NASM Assembly
 ; =============================================================================
 default rel
 %define IN_HUD
@@ -42,7 +37,7 @@ section .data
     h_rad2deg       dd 57.2957795
     h_kmh_scale     dd 3.6
 
-    ; Strings
+    ; --- Core Dashboard Labels ---
     str_title       db "PELICAN PEDAL EXPRESS 3D", 0
     str_score       db "SCORE:", 0
     str_best        db "BEST:", 0
@@ -51,58 +46,168 @@ section .data
     str_time        db "SHIFT TIME:", 0
     str_sec         db "S", 0
     str_zen         db "ZEN FREE-RIDE [M]", 0
+    str_tut_clock   db "TUTORIAL (NO TIMER)", 0
     str_vip_seal    db "HUNGRY SEAL:", 0
     str_meter_m     db "M", 0
     str_pouch       db "THROAT POUCH:", 0
     str_slash8      db "/8", 0
-    str_puf_act     db "PUFFER JET ACTIVE!!", 0
-    str_puf_rdy     db "PUFFER READY! PRESS [L]", 0
-    str_puf_wait    db "SCOOP PUFFER FOR TURBO", 0
+    str_puf_act     db "PUFFER JET ACTIVE!! (WATER OK)", 0
+    str_puf_rdy     db "PUFFER READY! PRESS [L]/[CTRL]", 0
+    str_puf_wait    db "SCOOP SPIKY PUFFER FOR TURBO!", 0
     str_speed       db "SPEED:", 0
     str_kmh         db "KM/H", 0
-    str_wings       db "WING GLIDE STAMINA", 0
+    str_wings       db "WING GLIDE STAMINA [HOLD SPACE]", 0
     str_cam_0       db "CAM [C]: CHASE 3D", 0
     str_cam_1       db "CAM [C]: SIDE ACTION", 0
     str_cam_2       db "CAM [C]: BEAK COCKPIT!", 0
-    str_f1_hint     db "[F1] HIDE HELP  [TAB] AI DEMO", 0
-    str_f1_show     db "[F1] SHOW CONTROLS  [B] HONK!", 0
+    str_f1_hint     db "[F1] HIDE KEYS  [T] TUTORIAL", 0
+    str_f1_show     db "[F1] KEYS  [T] TUTORIAL  [B] HONK", 0
     str_auto_on     db "AI PELICAN AUTOPILOT [TAB]", 0
 
-    ; Controls Help Lines
-    str_h1          db "WASD/ARROWS : PEDAL + LEAN STEER", 0
+    ; --- Controls Quick-Guide Card ---
+    str_h1          db "W/S + A/D   : PEDAL + LEAN STEER", 0
     str_h2          db "SPACE       : HOP / HOLD WING-GLIDE", 0
-    str_h3          db "J / SHIFT   : OPEN GIANT BEAK SCOOP", 0
+    str_h3          db "J / SHIFT   : HOLD OPEN BEAK SCOOP", 0
     str_h4          db "K / F / ENT : SPIT FISH TO SEALS!", 0
     str_h5          db "L / CTRL    : PUFFER TURBO + WATER!", 0
-    str_h6          db "B           : RING BELL + HONK GULLS", 0
+    str_h6          db "B           : BELL HONK STUNS GULLS", 0
     str_h7          db "Q / E       : 360 AIR TAILWHIP", 0
-    str_h8          db "C: CAM   M: ZEN   R: RESTART", 0
+    str_h8          db "C:CAM  M:ZEN  T:TUTORIAL  R:RESET", 0
 
-    ; Action Callout Banners
-    str_b_scoop     db "FISH SCOOPED INTO POUCH!", 0
-    str_b_gold      db "GOLDEN FLYING FISH! +120", 0
+    ; --- Welcome & Mission Briefing Overlay (TUT_WELCOME = 0) ---
+    str_w_hdr       db "WELCOME TO PELICAN PEDAL EXPRESS 3D!", 0
+    str_w_sub       db "COASTAL BICYCLE COURIER & GULAR-POUCH GLIDER GUIDE", 0
+    str_w_1a        db "1. SCOOP FISH [HOLD J OR SHIFT] :", 0
+    str_w_1b        db "   DROP YOUR GIANT BEAK WIDE TO VACUUM JUMPING SARDINES & FLYING GOLD FISH", 0
+    str_w_1c        db "   INTO YOUR 3D THROAT POUCH (UP TO 8). HEAVY POUCH = FASTER DOWNHILL!", 0
+    str_w_2a        db "2. BUNNY-HOP & WING-GLIDE [SPACE] :", 0
+    str_w_2b        db "   LAUNCH OFF ORANGE RAMPS & HOLD [SPACE] IN MID-AIR TO SPREAD YOUR 2.8M", 0
+    str_w_2c        db "   PELICAN WINGS! FLY THROUGH CYAN SKY RINGS TO REFILL 100% WING STAMINA.", 0
+    str_w_3a        db "3. FEED HUNGRY SEALS [K / F / ENTER] :", 0
+    str_w_3b        db "   FOLLOW THE TOP COMPASS ARROW TO TALL SKY BEACONS. SPIT 3 FISH INTO EACH", 0
+    str_w_3c        db "   SEAL'S RED BASKET FOR +500 PTS & +TIME! (MID-AIR SPIT = 2X SKY BONUS!)", 0
+    str_w_4a        db "4. PUFFER TURBO [L / CTRL] & BIKE BELL HONK [B] :", 0
+    str_w_4b        db "   SPIKY CYAN PUFFERFISH UNLOCKS 120 KM/H TURBO + LAGOON WATER SKIMMING!", 0
+    str_w_4c        db "   RING BELL [B] TO STUN FISH-STEALING SEAGULLS & WIN BONUS GOLDEN FISH!", 0
+    str_w_go1       db ">> PRESS [SPACE] OR [ENTER] : START 6-STEP HANDS-ON TUTORIAL (RECOMMENDED) <<", 0
+    str_w_go2       db "   PRESS [T] : SKIP TUTORIAL & START 90-SECOND EXPRESS SHIFT IMMEDIATELY", 0
+
+    ; --- 6-Step Interactive Hands-On Tutorial Strings (<= 45 chars per line) ---
+    str_t_skip      db "[T] SKIP", 0
+
+    str_t1_hdr      db "TUTORIAL 1/6 : PEDAL & LEAN BICYCLE", 0
+    str_t1_l1       db "HOLD [W] OR [UP] TO PEDAL FORWARD.", 0
+    str_t1_l2       db "STEER WITH [A/D] OR [LEFT/RIGHT] TO BANK.", 0
+    str_t1_goal     db "GOAL: RIDE 14 METERS ALONG THE COAST ROAD!", 0
+
+    str_t2_hdr      db "TUTORIAL 2/6 : GIANT BEAK FISH SCOOP", 0
+    str_t2_l1       db "HOLD [J] OR [SHIFT] TO OPEN YOUR BEAK WIDE!", 0
+    str_t2_l2       db "OPEN BEAK MAGNET-PULLS NEARBY JUMPING FISH.", 0
+    str_t2_goal     db "GOAL: HOLD [J]/[SHIFT] & SCOOP 1 FISH!", 0
+
+    str_t3_hdr      db "TUTORIAL 3/6 : RAMP & WING-GLIDING", 0
+    str_t3_l1       db "PRESS [SPACE] TO HOP OR HIT AN ORANGE RAMP.", 0
+    str_t3_l2       db "IN MID-AIR, HOLD [SPACE] TO FLAP 2.8M WINGS!", 0
+    str_t3_goal     db "GOAL: JUMP & HOLD [SPACE] TO GLIDE IN AIR!", 0
+
+    str_t4_hdr      db "TUTORIAL 4/6 : BIKE BELL & PELICAN HONK", 0
+    str_t4_l1       db "PIRATE SEAGULLS SWOOP WHEN YOU CARRY FISH!", 0
+    str_t4_l2       db "BELL HONK [B] STUNS GULLS FOR BONUS GOLD!", 0
+    str_t4_goal     db "GOAL: PRESS [B] TO FIRE A GOLDEN HONK WAVE!", 0
+
+    str_t5_hdr      db "TUTORIAL 5/6 : SPIT-DELIVER TO A SEAL", 0
+    str_t5_l1       db "FOLLOW TOP COMPASS ARROW TO A SKY BEACON!", 0
+    str_t5_l2       db "WITHIN 25M, SPIT FISH INTO SEAL'S BASKET.", 0
+    str_t5_goal     db "GOAL: PRESS [K]/[F]/[ENTER] NEAR A SEAL!", 0
+    str_t5_need     db "POUCH EMPTY! HOLD [J] TO SCOOP A FISH FIRST!", 0
+
+    str_t6_hdr      db "TUTORIAL 6/6 : PUFFER TURBO & WATER SKIM", 0
+    str_t6_l1       db "SPIKY PUFFERFISH ARMS YOUR 120 KM/H JET!", 0
+    str_t6_l2       db "TURBO LETS YOUR BIKE SKIM ACROSS THE LAGOON!", 0
+    str_t6_goal     db "GOAL: PRESS [L] OR [CTRL] TO IGNITE TURBO!", 0
+
+    ; --- Two-Line Detailed Action Callout Banners (Headline + Sub-Caption) ---
+    str_b_scoop     db "FISH SCOOPED INTO THROAT POUCH!", 0
+    str_bs_scoop    db "POUCH INFLATED! FOLLOW TOP ARROW & PRESS [K] NEAR A HUNGRY SEAL!", 0
+
+    str_b_gold      db "GOLDEN FLYING FISH CAUGHT! +120", 0
+    str_bs_gold     db "WORTH 2X DELIVERY POINTS WHEN SPIT INTO A HUNGRY SEAL BASKET!", 0
+
     str_b_puffer    db "PUFFERFISH TURBO JET!!", 0
-    str_b_deliv     db "SEAL DELIVERY! +3.5S", 0
-    str_b_sky       db "SKY AIR-MAIL DELIVERY! BONUS!", 0
-    str_b_order     db "SEAL ORDER COMPLETE! +500 +9S!", 0
-    str_b_ring      db "SKY WIND-RING UPDRAFT!", 0
-    str_b_whip      db "360 PELICAN TAILWHIP! +200", 0
-    str_b_crab      db "CRAB BONKED! +200", 0
-    str_b_honk      db "BELL HONK! SEAGULL DROPPED GOLD!", 0
-    str_b_full      db "POUCH FULL (8/8)! SPIT WITH [K]!", 0
-    str_b_hydro     db "TURBO WATER HYDROPLANING!!", 0
+    str_bs_puffer   db "PRESS [L]/[CTRL] FOR 120 KM/H BOOST, CRAB SMASH & WATER SKIMMING!", 0
 
-    ; Shift Complete Overlay
+    str_b_deliv     db "SEAL BASKET BULLSEYE! +3.5S TIME", 0
+    str_bs_deliv    db "FEED ALL 3 ORBITING FISH TO FINISH SEAL'S ORDER FOR +500 & +9S!", 0
+
+    str_b_sky       db "AIRBORNE SKY-MAIL DELIVERY! 2X BONUS!", 0
+    str_bs_sky      db "SPITTING FISH WHILE WING-GLIDING IN MID-AIR DOUBLES DELIVERY SCORE!", 0
+
+    str_b_order     db "SEAL ORDER COMPLETE! +500 PTS & +9S!", 0
+    str_bs_order    db "NEW HUNGRY SEAL SKY BEACON LIT! FOLLOW THE TOP COMPASS ARROW!", 0
+
+    str_b_ring      db "SKY WIND-RING UPDRAFT! +180 PTS", 0
+    str_bs_ring     db "WING STAMINA REFILLED TO 100% + AIRSPEED BOOST! HOLD [SPACE]!", 0
+
+    str_b_whip      db "360 PELICAN TAILWHIP STUNT! +200", 0
+    str_bs_whip     db "STYLISH MID-AIR ROTATION! COMBO MULTIPLIER INCREASED!", 0
+
+    str_b_crab      db "GIANT CRAB BONKED! +200 PTS", 0
+    str_bs_crab     db "ROAD CLEARED! SPIT FISH [K] OR TURBO [L] KNOCKS CRABS SPINNING!", 0
+
+    str_b_honk      db "BELL HONK! SEAGULL DROPPED GOLD FISH!", 0
+    str_bs_honk     db "STARTLED PIRATE SEAGULL GIFTED A GOLDEN FISH INTO YOUR POUCH!", 0
+
+    str_b_full      db "THROAT POUCH FULL (8/8 MAX)!", 0
+    str_bs_full     db "YOU ARE SUPER HEAVY! RIDE TO A SEAL BEACON & PRESS [K] TO DELIVER!", 0
+
+    str_b_hydro     db "TURBO WATER HYDROPLANING!!", 0
+    str_bs_hydro    db "HIGH SPEED LETS YOUR BICYCLE TIRES SKIM ACROSS THE LAGOON!", 0
+
+    str_b_grad      db "EXPRESS SHIFT STARTED! 90S ON CLOCK!", 0
+    str_bs_grad     db "SCOOP FISH [J], SOAR RAMPS [SPACE], & FEED HUNGRY SEALS [K]!", 0
+
+    ; --- Smart Contextual Coach Bar (Bottom-Center Live Tactical Advisor) ---
+    str_coach_lbl   db "LIVE PELICAN COACH :", 0
+    str_cx_def1     db "HOLD [W] TO PEDAL & [J]/[SHIFT] NEAR JUMPING FISH TO SCOOP!", 0
+    str_cx_def2     db "FOLLOW THE TOP COMPASS ARROW TO TALL GLOWING SEAL BEACONS.", 0
+
+    str_cx_gull1    db "ALERT: PIRATE SEAGULL SWOOPING AT YOUR THROAT POUCH!", 0
+    str_cx_gull2    db "PRESS [B] BIKE BELL NOW TO STUN IT & WIN A BONUS GOLD FISH!", 0
+
+    str_cx_crab1    db "WATCH OUT: GIANT RED CRAB SCUTTLING ACROSS THE ROAD!", 0
+    str_cx_crab2    db "PRESS [SPACE] TO BUNNY-HOP OVER, OR [K] TO BONK WITH A FISH!", 0
+
+    str_cx_puf1     db "PUFFER-JET CHARGED! PRESS [L] OR [CTRL] TO UNLEASH TURBO!", 0
+    str_cx_puf2     db "TURBO LETS YOU SKIM ACROSS LAGOON WATER & SMASH RED CRABS!", 0
+
+    str_cx_s_ok1    db "HUNGRY SEAL IN RANGE! PRESS [K] / [F] / [ENTER] TO SPIT FISH!", 0
+    str_cx_s_ok2    db "TIP: JUMP WITH [SPACE] & SPIT IN MID-AIR FOR 2X SKY BONUS!", 0
+
+    str_cx_s_em1    db "HUNGRY SEAL NEARBY, BUT YOUR THROAT POUCH IS EMPTY (0/8)!", 0
+    str_cx_s_em2    db "HOLD [J] OR [SHIFT] AND RIDE THROUGH JUMPING FISH FIRST!", 0
+
+    str_cx_air1     db "AIRBORNE! HOLD [SPACE] TO FLAP WINGS & GLIDE THRU CYAN RINGS!", 0
+    str_cx_air2     db "PRESS [Q]/[E] FOR 360 TAILWHIP STUNT OR [K] FOR SKY-DELIVERY!", 0
+
+    str_cx_hvy1     db "HEAVY POUCH (6+/8 FISH): EXTRA DOWNHILL SPEED & WOBBLY BARS!", 0
+    str_cx_hvy2     db "FOLLOW TOP COMPASS ARROW & RAPID-SPIT [K] AT A HUNGRY SEAL!", 0
+
+    str_cx_rmp1     db "ORANGE STUNT RAMP AHEAD! HIT THE YELLOW BOOST STRIPE FAST!", 0
+    str_cx_rmp2     db "HOLD [SPACE] AT THE LIP TO SOAR & CATCH GOLDEN FLYING FISH!", 0
+
+    str_cx_wat1     db "PUFFER TURBO ACTIVE! 120 KM/H JET FLAME ENGAGED!", 0
+    str_cx_wat2     db "YOU CAN SHORTCUT STRAIGHT ACROSS THE BLUE LAGOON WATER NOW!", 0
+
+    ; --- Shift Complete Overlay ---
     str_go_title    db "EXPRESS SHIFT COMPLETE!", 0
     str_go_rank_s   db "RANK S : LEGENDARY PELICAN COURIER!", 0
     str_go_rank_a   db "RANK A : ACE COASTAL CYCLIST!", 0
     str_go_rank_b   db "RANK B : HAPPY HARBOR PELICAN!", 0
     str_go_rank_c   db "RANK C : ROOKIE BEAK RIDER!", 0
-    str_go_retry    db "PRESS [SPACE] OR [R] FOR NEW SHIFT!", 0
+    str_go_retry    db "PRESS [SPACE] / [R] FOR NEW SHIFT, OR [T] FOR TUTORIAL!", 0
 
     ; -------------------------------------------------------------------------
     ; 5x7 Bitmap Font Table: ASCII 32 (' ') to 95 ('_'), 8 bytes per glyph
-    ; Each row byte uses bits 4..0 (0x10 = left col, 0x01 = right col)
     ; -------------------------------------------------------------------------
     align 16
     font_5x7:
@@ -211,7 +316,6 @@ draw_rect_2d:
 
 ; -----------------------------------------------------------------------------
 ; Helper: draw_text_raw(const char *s [rdi], float x [xmm0], float y [xmm1], float scale [xmm2])
-; Emits all lit pixel quads in a single GL_QUADS batch! Returns end_x in xmm0.
 ; -----------------------------------------------------------------------------
 draw_text_raw:
     push rbp
@@ -222,7 +326,7 @@ draw_text_raw:
     mov  [rbp - 48], r13
     mov  [rbp - 56], r14
 
-    mov   rbx, rdi              ; str ptr
+    mov   rbx, rdi
     movss [rbp - 4],  xmm0      ; cur_x
     movss [rbp - 8],  xmm1      ; base_y
     movss [rbp - 12], xmm2      ; scale
@@ -239,7 +343,7 @@ draw_text_raw:
     jb   .chk_range
     cmp  al, 'z'
     ja   .chk_range
-    sub  al, 32                 ; uppercase
+    sub  al, 32
 .chk_range:
     cmp  al, 32
     jb   .advance_ch
@@ -249,9 +353,9 @@ draw_text_raw:
     sub  eax, 32
     shl  eax, 3
     lea  r12, [font_5x7]
-    add  r12, rax               ; glyph row ptr
+    add  r12, rax
 
-    xor  r13d, r13d             ; row = 0 .. 6
+    xor  r13d, r13d
 .row_loop:
     cmp  r13d, 7
     jge  .advance_ch
@@ -260,7 +364,7 @@ draw_text_raw:
     jz    .next_row
     mov   [rbp - 16], eax
 
-    xor  r14d, r14d             ; col = 0 .. 4
+    xor  r14d, r14d
 .col_loop:
     cmp  r14d, 5
     jge  .next_row
@@ -271,31 +375,27 @@ draw_text_raw:
     bt   eax, ecx
     jnc  .next_col
 
-    ; Pixel quad at (cur_x + col*scale, base_y + row*scale, scale, scale)
     cvtsi2ss xmm0, r14d
     mulss xmm0, [rbp - 12]
     addss xmm0, [rbp - 4]
-    movss [rbp - 20], xmm0      ; px0
+    movss [rbp - 20], xmm0
     addss xmm0, [rbp - 12]
-    movss [rbp - 24], xmm0      ; px1
+    movss [rbp - 24], xmm0
 
     cvtsi2ss xmm1, r13d
     mulss xmm1, [rbp - 12]
     addss xmm1, [rbp - 8]
-    movss [rbp - 28], xmm1      ; py0
+    movss [rbp - 28], xmm1
 
     movss xmm0, [rbp - 20]
     call glVertex2f wrt ..plt
-
     movss xmm0, [rbp - 24]
     movss xmm1, [rbp - 28]
     call glVertex2f wrt ..plt
-
     movss xmm0, [rbp - 24]
     movss xmm1, [rbp - 28]
     addss xmm1, [rbp - 12]
     call glVertex2f wrt ..plt
-
     movss xmm0, [rbp - 20]
     movss xmm1, [rbp - 28]
     addss xmm1, [rbp - 12]
@@ -304,25 +404,21 @@ draw_text_raw:
 .next_col:
     inc  r14d
     jmp  .col_loop
-
 .next_row:
     inc  r13d
     jmp  .row_loop
 
 .advance_ch:
-    ; Advance cur_x by 6 * scale
     mov   eax, __float32__(6.0)
     movd  xmm0, eax
     mulss xmm0, [rbp - 12]
     addss xmm0, [rbp - 4]
     movss [rbp - 4], xmm0
-
-    inc  rbx
-    jmp  .ch_loop
+    inc   rbx
+    jmp   .ch_loop
 
 .str_done:
     call glEnd wrt ..plt
-
     movss xmm0, [rbp - 4]
     mov  rbx, [rbp - 32]
     mov  r12, [rbp - 40]
@@ -335,8 +431,6 @@ draw_text_raw:
 ; -----------------------------------------------------------------------------
 ; Helper: draw_text_shadow(const char *s [rdi], float x [xmm0], float y [xmm1],
 ;                          float scale [xmm2], float r [xmm3], float g [xmm4], float b [xmm5])
-; Draws crisp dark drop-shadow at (+2,+2) then colored foreground text!
-; Returns end_x in xmm0.
 ; -----------------------------------------------------------------------------
 draw_text_shadow:
     push rbp
@@ -351,11 +445,10 @@ draw_text_shadow:
     movss [rbp - 28], xmm4
     movss [rbp - 32], xmm5
 
-    ; Shadow pass
     xorps xmm0, xmm0
     xorps xmm1, xmm1
     xorps xmm2, xmm2
-    mov   eax, __float32__(0.78)
+    mov   eax, __float32__(0.80)
     movd  xmm3, eax
     call glColor4f wrt ..plt
 
@@ -367,7 +460,6 @@ draw_text_shadow:
     movss xmm2, [rbp - 20]
     call draw_text_raw
 
-    ; Foreground pass
     movss xmm0, [rbp - 24]
     movss xmm1, [rbp - 28]
     movss xmm2, [rbp - 32]
@@ -384,9 +476,33 @@ draw_text_shadow:
     ret
 
 ; -----------------------------------------------------------------------------
+; Helper: draw_text_centered(const char *s [rdi], float cx [xmm0], float y [xmm1],
+;                            float scale [xmm2], float r [xmm3], float g [xmm4], float b [xmm5])
+; -----------------------------------------------------------------------------
+draw_text_centered:
+    push rbp
+    mov  rbp, rsp
+    xor  ecx, ecx
+.len_lp:
+    cmp  byte [rdi + rcx], 0
+    je   .len_done
+    inc  ecx
+    jmp  .len_lp
+.len_done:
+    cvtsi2ss xmm6, ecx
+    mov   eax, __float32__(3.0) ; half of 6.0 cell width
+    movd  xmm7, eax
+    mulss xmm6, xmm7
+    mulss xmm6, xmm2
+    subss xmm0, xmm6
+    call draw_text_shadow
+    mov  rsp, rbp
+    pop  rbp
+    ret
+
+; -----------------------------------------------------------------------------
 ; Helper: draw_int_shadow(int val [edi], float x [xmm0], float y [xmm1],
 ;                         float scale [xmm2], float r [xmm3], float g [xmm4], float b [xmm5])
-; Converts non-negative integer to decimal string on stack and draws with shadow.
 ; -----------------------------------------------------------------------------
 draw_int_shadow:
     push rbp
@@ -419,14 +535,13 @@ draw_int_shadow:
 
 ; -----------------------------------------------------------------------------
 ; void render_hud_2d(void)
-; Switches to 2D top-left pixel ortho projection and draws full arcade HUD!
 ; -----------------------------------------------------------------------------
 render_hud_2d:
     push rbp
     mov  rbp, rsp
-    sub  rsp, 80
-    mov  [rbp - 64], rbx
-    mov  [rbp - 72], r12
+    sub  rsp, 96
+    mov  [rbp - 72], rbx
+    mov  [rbp - 80], r12
 
     mov  edi, GL_LIGHTING
     call glDisable wrt ..plt
@@ -437,7 +552,6 @@ render_hud_2d:
     mov  edi, GL_BLEND
     call glEnable wrt ..plt
 
-    ; Setup 2D Orthographic Projection: (0, win_width, win_height, 0, -1, 1)
     mov  edi, GL_PROJECTION
     call glMatrixMode wrt ..plt
     call glPushMatrix wrt ..plt
@@ -464,10 +578,195 @@ render_hud_2d:
     movss [rbp - 4], xmm0       ; W
     cvtsi2ss xmm0, [win_height]
     movss [rbp - 8], xmm0       ; H
+    movss xmm0, [rbp - 4]
+    mulss xmm0, [h_half]
+    movss [rbp - 12], xmm0      ; cx = W / 2
+
+    ; =========================================================================
+    ; 0. IF ON WELCOME BRIEFING (TUT_WELCOME = 0), RENDER FULL BRIEFING OVERLAY
+    ; =========================================================================
+    cmp  dword [tutorial_stage], TUT_WELCOME
+    jne  .hud_dashboard
+
+    ; Centered Welcome Card: 920 x 500
+    movss xmm0, [rbp - 12]
+    mov   eax, __float32__(460.0)
+    movd  xmm1, eax
+    subss xmm0, xmm1
+    movss [rbp - 40], xmm0      ; wx = cx - 460
+
+    movss xmm1, [rbp - 8]
+    mulss xmm1, [h_half]
+    mov   eax, __float32__(250.0)
+    movd  xmm2, eax
+    subss xmm1, xmm2
+    movss [rbp - 44], xmm1      ; wy = H/2 - 250
+
+    ; Dark navy card backdrop
+    mov  eax, __float32__(0.04)
+    movd xmm0, eax
+    mov  eax, __float32__(0.09)
+    movd xmm1, eax
+    mov  eax, __float32__(0.18)
+    movd xmm2, eax
+    mov  eax, __float32__(0.88)
+    movd xmm3, eax
+    call glColor4f wrt ..plt
+
+    movss xmm0, [rbp - 40]
+    movss xmm1, [rbp - 44]
+    mov   eax, __float32__(920.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(500.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    ; Golden top accent bar
+    movss xmm0, [h_one]
+    mov   eax, __float32__(0.78)
+    movd  xmm1, eax
+    mov   eax, __float32__(0.18)
+    movd  xmm2, eax
+    movss xmm3, [h_one]
+    call glColor4f wrt ..plt
+
+    movss xmm0, [rbp - 40]
+    movss xmm1, [rbp - 44]
+    mov   eax, __float32__(920.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(8.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    ; Header & Subtitle
+    lea   rdi, [str_w_hdr]
+    movss xmm0, [rbp - 12]
+    movss xmm1, [rbp - 44]
+    mov   eax, __float32__(24.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(3.1)
+    movd  xmm2, eax
+    movss xmm3, [h_one]
+    mov   eax, __float32__(0.86)
+    movd  xmm4, eax
+    mov   eax, __float32__(0.22)
+    movd  xmm5, eax
+    call draw_text_centered
+
+    lea   rdi, [str_w_sub]
+    movss xmm0, [rbp - 12]
+    movss xmm1, [rbp - 44]
+    mov   eax, __float32__(58.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(2.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.35)
+    movd  xmm3, eax
+    mov   eax, __float32__(0.95)
+    movd  xmm4, eax
+    movss xmm5, [h_one]
+    call draw_text_centered
+
+    %macro W_ROW 6
+        lea   rdi, [%1]
+        movss xmm0, [rbp - 40]
+        mov   eax, __float32__(30.0)
+        movd  xmm1, eax
+        addss xmm0, xmm1
+        movss xmm1, [rbp - 44]
+        mov   eax, __float32__(%2)
+        movd  xmm2, eax
+        addss xmm1, xmm2
+        mov   eax, __float32__(%3)
+        movd  xmm2, eax
+        mov   eax, __float32__(%4)
+        movd  xmm3, eax
+        mov   eax, __float32__(%5)
+        movd  xmm4, eax
+        mov   eax, __float32__(%6)
+        movd  xmm5, eax
+        call  draw_text_shadow
+    %endmacro
+
+    W_ROW str_w_1a,  92.0, 2.0, 1.00, 0.72, 0.22
+    W_ROW str_w_1b, 114.0, 1.7, 0.92, 0.96, 1.00
+    W_ROW str_w_1c, 132.0, 1.7, 0.80, 0.90, 0.98
+
+    W_ROW str_w_2a, 162.0, 2.0, 0.28, 0.96, 0.86
+    W_ROW str_w_2b, 184.0, 1.7, 0.92, 0.96, 1.00
+    W_ROW str_w_2c, 202.0, 1.7, 0.80, 0.90, 0.98
+
+    W_ROW str_w_3a, 232.0, 2.0, 1.00, 0.55, 0.35
+    W_ROW str_w_3b, 254.0, 1.7, 0.92, 0.96, 1.00
+    W_ROW str_w_3c, 272.0, 1.7, 0.80, 0.90, 0.98
+
+    W_ROW str_w_4a, 302.0, 2.0, 0.55, 1.00, 0.45
+    W_ROW str_w_4b, 324.0, 1.7, 0.92, 0.96, 1.00
+    W_ROW str_w_4c, 342.0, 1.7, 0.80, 0.90, 0.98
+
+    ; Bottom CTA Box inside Welcome Card
+    mov  eax, __float32__(0.10)
+    movd xmm0, eax
+    mov  eax, __float32__(0.24)
+    movd xmm1, eax
+    mov  eax, __float32__(0.36)
+    movd xmm2, eax
+    mov  eax, __float32__(0.92)
+    movd xmm3, eax
+    call glColor4f wrt ..plt
+
+    movss xmm0, [rbp - 40]
+    mov   eax, __float32__(24.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    movss xmm1, [rbp - 44]
+    mov   eax, __float32__(384.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(872.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(94.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    lea   rdi, [str_w_go1]
+    movss xmm0, [rbp - 12]
+    movss xmm1, [rbp - 44]
+    mov   eax, __float32__(404.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(1.85)
+    movd  xmm2, eax
+    movss xmm3, [h_one]
+    mov   eax, __float32__(0.92)
+    movd  xmm4, eax
+    mov   eax, __float32__(0.22)
+    movd  xmm5, eax
+    call draw_text_centered
+
+    lea   rdi, [str_w_go2]
+    movss xmm0, [rbp - 12]
+    movss xmm1, [rbp - 44]
+    mov   eax, __float32__(442.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(1.75)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.55)
+    movd  xmm3, eax
+    mov   eax, __float32__(0.95)
+    movd  xmm4, eax
+    movss xmm5, [h_one]
+    call draw_text_centered
+
+    jmp  .hud_restore
 
     ; =========================================================================
     ; 1. TOP-LEFT PANEL: GAME TITLE, SCORE, COMBO & SEALS FED
     ; =========================================================================
+.hud_dashboard:
     mov  eax, __float32__(0.05)
     movd xmm0, eax
     mov  eax, __float32__(0.11)
@@ -488,7 +787,6 @@ render_hud_2d:
     movd xmm3, eax
     call draw_rect_2d
 
-    ; Title header
     lea  rdi, [str_title]
     mov  eax, __float32__(28.0)
     movd xmm0, eax
@@ -496,15 +794,13 @@ render_hud_2d:
     movd xmm1, eax
     mov  eax, __float32__(2.0)
     movd xmm2, eax
-    mov  eax, __float32__(1.0)
-    movd xmm3, eax
+    movss xmm3, [h_one]
     mov  eax, __float32__(0.78)
     movd xmm4, eax
     mov  eax, __float32__(0.25)
     movd xmm5, eax
     call draw_text_shadow
 
-    ; SCORE: <val>
     lea  rdi, [str_score]
     mov  eax, __float32__(28.0)
     movd xmm0, eax
@@ -531,7 +827,6 @@ render_hud_2d:
     movd xmm5, eax
     call draw_int_shadow
 
-    ; COMBO X<n> & SEALS FED: <n>
     lea  rdi, [str_combo]
     mov  eax, __float32__(28.0)
     movd xmm0, eax
@@ -589,7 +884,6 @@ render_hud_2d:
     movss xmm5, [h_one]
     call draw_int_shadow
 
-    ; Autopilot badge if active
     cmp  dword [autopilot_on], 0
     je   .top_center
     lea  rdi, [str_auto_on]
@@ -607,13 +901,9 @@ render_hud_2d:
     call draw_text_shadow
 
     ; =========================================================================
-    ; 2. TOP-CENTER: EXPRESS SHIFT TIMER & HUNGRY SEAL DELIVERY COMPASS ARROW!
+    ; 2. TOP-CENTER: SHIFT TIMER / TUTORIAL BADGE & HUNGRY SEAL COMPASS!
     ; =========================================================================
 .top_center:
-    movss xmm0, [rbp - 4]
-    mulss xmm0, [h_half]
-    movss [rbp - 12], xmm0      ; cx = W / 2
-
     mov  eax, __float32__(0.05)
     movd xmm0, eax
     mov  eax, __float32__(0.11)
@@ -636,13 +926,28 @@ render_hud_2d:
     movd  xmm3, eax
     call draw_rect_2d
 
+    cmp  dword [tutorial_stage], TUT_DONE
+    jge  .chk_zen_clock
+
+    lea   rdi, [str_tut_clock]
+    movss xmm0, [rbp - 12]
+    mov   eax, __float32__(24.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(2.1)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.45)
+    movd  xmm3, eax
+    movss xmm4, [h_one]
+    mov   eax, __float32__(0.55)
+    movd  xmm5, eax
+    call draw_text_centered
+    jmp  .find_nearest_seal
+
+.chk_zen_clock:
     cmp  dword [zen_mode], 0
     je   .draw_shift_clock
     lea  rdi, [str_zen]
     movss xmm0, [rbp - 12]
-    mov   eax, __float32__(104.0)
-    movd  xmm1, eax
-    subss xmm0, xmm1
     mov   eax, __float32__(24.0)
     movd  xmm1, eax
     mov   eax, __float32__(2.2)
@@ -652,7 +957,7 @@ render_hud_2d:
     movss xmm4, [h_one]
     mov   eax, __float32__(0.85)
     movd  xmm5, eax
-    call draw_text_shadow
+    call draw_text_centered
     jmp  .find_nearest_seal
 
 .draw_shift_clock:
@@ -689,7 +994,7 @@ render_hud_2d:
     mov   eax, __float32__(0.22)
     movd  xmm5, eax
     call draw_int_shadow
-    ; Append 'S'
+
     lea   rdi, [str_sec]
     mov   eax, __float32__(22.0)
     movd  xmm1, eax
@@ -702,13 +1007,12 @@ render_hud_2d:
     movd  xmm5, eax
     call draw_text_shadow
 
-    ; --- Find Nearest Active Hungry Seal & Render Rotating Compass Arrow! ---
 .find_nearest_seal:
     lea  rbx, [seals_data]
     xor  ecx, ecx
-    mov  r12, 0                 ; best seal ptr
+    xor  r12d, r12d
     mov  eax, __float32__(999999.0)
-    movd xmm7, eax              ; best dist^2
+    movd xmm7, eax
 .compass_scan:
     cmp  ecx, MAX_SEALS
     jge  .compass_draw
@@ -736,22 +1040,19 @@ render_hud_2d:
     jz   .bottom_left
 
     sqrtss xmm7, xmm7
-    movss [rbp - 16], xmm7      ; seal_dist (meters)
+    movss [rbp - 16], xmm7
 
-    ; Angle to seal in world: atan2(dx, dz) - bike_yaw
-    ; Screen rotation: +diff means seal is to our LEFT (+X when facing +Z), so rotate CCW (-diff_deg in top-down Y-down screen!)
     movss xmm0, [r12 + 0]
-    subss xmm0, [bike_x]        ; dx
+    subss xmm0, [bike_x]
     movss xmm1, [r12 + 8]
-    subss xmm1, [bike_z]        ; dz
+    subss xmm1, [bike_z]
     call atan2f wrt ..plt
     subss xmm0, [bike_yaw]
     mulss xmm0, [h_rad2deg]
     movss xmm1, [h_zero]
-    subss xmm1, xmm0            ; screen arrow rotation deg (0 = UP = straight ahead!)
+    subss xmm1, xmm0
     movss [rbp - 20], xmm1
 
-    ; Draw Rotating Compass Arrow at (cx - 95, 84)
     call glPushMatrix wrt ..plt
     movss xmm0, [rbp - 12]
     mov   eax, __float32__(95.0)
@@ -785,7 +1086,6 @@ render_hud_2d:
 .comp_setc:
     call glColor3f wrt ..plt
 
-    ; Bold Arrow Triangle pointing UP (0, -22)
     mov  edi, GL_TRIANGLES
     call glBegin wrt ..plt
     xorps xmm0, xmm0
@@ -805,7 +1105,6 @@ render_hud_2d:
     call glEnd wrt ..plt
     call glPopMatrix wrt ..plt
 
-    ; Compass label "HUNGRY SEAL: 42M"
     lea  rdi, [str_vip_seal]
     movss xmm0, [rbp - 12]
     mov   eax, __float32__(62.0)
@@ -849,7 +1148,7 @@ render_hud_2d:
     ; 3. BOTTOM-LEFT PANEL: 8-SLOT THROAT POUCH METER & PUFFER-JET TURBO!
     ; =========================================================================
 .bottom_left:
-    movss xmm1, [rbp - 8]       ; H
+    movss xmm1, [rbp - 8]
     mov   eax, __float32__(122.0)
     movd  xmm2, eax
     subss xmm1, xmm2
@@ -917,7 +1216,6 @@ render_hud_2d:
     movaps xmm5, xmm3
     call draw_text_shadow
 
-    ; Draw 8 Visual Fish Pouch Slots!
     xor  ebx, ebx
 .slot_loop:
     cmp  ebx, MAX_POUCH_FISH
@@ -925,7 +1223,6 @@ render_hud_2d:
 
     cmp  ebx, [pouch_fish]
     jge  .empty_slot
-    ; Filled slot (Gold for first pouch_golden slots, Silver-Orange for sardines!)
     cmp  ebx, [pouch_golden]
     jge  .sard_slot
     movss xmm0, [h_one]
@@ -1010,17 +1307,17 @@ render_hud_2d:
     mov  eax, __float32__(28.0)
     movd xmm0, eax
     movss xmm1, [rbp - 24]
-    mov  eax, __float32__(76.0)
+    mov  eax, __float32__(78.0)
     movd xmm2, eax
     addss xmm1, xmm2
-    mov  eax, __float32__(2.0)
+    mov  eax, __float32__(1.7)
     movd xmm2, eax
     call draw_text_shadow
 
     ; =========================================================================
     ; 4. BOTTOM-RIGHT PANEL: SPEEDOMETER, WING STAMINA BAR & CAMERA BADGE
     ; =========================================================================
-    movss xmm0, [rbp - 4]       ; W
+    movss xmm0, [rbp - 4]
     mov   eax, __float32__(336.0)
     movd  xmm1, eax
     subss xmm0, xmm1
@@ -1044,7 +1341,6 @@ render_hud_2d:
     movd  xmm3, eax
     call draw_rect_2d
 
-    ; SPEED: <km/h> KM/H
     lea  rdi, [str_speed]
     movss xmm0, [rbp - 28]
     mov   eax, __float32__(14.0)
@@ -1103,7 +1399,6 @@ render_hud_2d:
     movaps xmm5, xmm3
     call draw_text_shadow
 
-    ; Wing Stamina Label & Bar
     lea  rdi, [str_wings]
     movss xmm0, [rbp - 28]
     mov   eax, __float32__(14.0)
@@ -1113,7 +1408,7 @@ render_hud_2d:
     mov   eax, __float32__(42.0)
     movd  xmm2, eax
     addss xmm1, xmm2
-    mov   eax, __float32__(1.8)
+    mov   eax, __float32__(1.55)
     movd  xmm2, eax
     mov   eax, __float32__(0.65)
     movd  xmm3, eax
@@ -1122,7 +1417,6 @@ render_hud_2d:
     movss xmm5, [h_one]
     call draw_text_shadow
 
-    ; Stamina bar background
     mov  eax, __float32__(0.20)
     movd xmm0, eax
     mov  eax, __float32__(0.25)
@@ -1147,7 +1441,6 @@ render_hud_2d:
     movd  xmm3, eax
     call draw_rect_2d
 
-    ; Stamina bar fill
     mov  eax, __float32__(0.22)
     movd xmm0, eax
     mov  eax, __float32__(0.94)
@@ -1172,7 +1465,6 @@ render_hud_2d:
     movd  xmm3, eax
     call draw_rect_2d
 
-    ; Camera Mode Badge
     mov  eax, [cam_mode]
     cmp  eax, CAM_SIDE_ACTION
     je   .cm1
@@ -1201,6 +1493,160 @@ render_hud_2d:
     movd  xmm4, eax
     mov   eax, __float32__(0.45)
     movd  xmm5, eax
+    call draw_text_shadow
+
+    ; =========================================================================
+    ; 4B. BOTTOM-CENTER SMART CONTEXTUAL COACH BAR (Live Situation Advisor!)
+    ;     Fits cleanly between Bottom-Left (x=360) and Bottom-Right (x=944)!
+    ; =========================================================================
+    movss xmm0, [rbp - 12]
+    mov   eax, __float32__(282.0)
+    movd  xmm1, eax
+    subss xmm0, xmm1
+    movss [rbp - 48], xmm0      ; coach_x = cx - 282 (358..922? Let's use cx - 270 = 370..910!)
+    movss xmm0, [rbp - 12]
+    mov   eax, __float32__(270.0)
+    movd  xmm1, eax
+    subss xmm0, xmm1
+    movss [rbp - 48], xmm0      ; 370 .. 934 (width 564)
+
+    movss xmm1, [rbp - 8]
+    mov   eax, __float32__(86.0)
+    movd  xmm2, eax
+    subss xmm1, xmm2
+    movss [rbp - 52], xmm1      ; coach_y = H - 86
+
+    mov  eax, __float32__(0.05)
+    movd xmm0, eax
+    mov  eax, __float32__(0.13)
+    movd xmm1, eax
+    mov  eax, __float32__(0.22)
+    movd xmm2, eax
+    mov  eax, __float32__(0.76)
+    movd xmm3, eax
+    call glColor4f wrt ..plt
+
+    movss xmm0, [rbp - 48]
+    movss xmm1, [rbp - 52]
+    mov   eax, __float32__(564.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(70.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    lea   rdi, [str_coach_lbl]
+    movss xmm0, [rbp - 48]
+    mov   eax, __float32__(12.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    movss xmm1, [rbp - 52]
+    mov   eax, __float32__(8.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(1.55)
+    movd  xmm2, eax
+    movss xmm3, [h_one]
+    mov   eax, __float32__(0.82)
+    movd  xmm4, eax
+    mov   eax, __float32__(0.24)
+    movd  xmm5, eax
+    call draw_text_shadow
+
+    ; Select 2-line detailed tactical hint from context_hint_id!
+    mov  eax, [context_hint_id]
+    cmp  eax, CTX_HINT_SEAGULL_NEAR
+    je   .cx_gull
+    cmp  eax, CTX_HINT_CRAB_NEAR
+    je   .cx_crab
+    cmp  eax, CTX_HINT_PUFFER_READY
+    je   .cx_puf
+    cmp  eax, CTX_HINT_SEAL_READY
+    je   .cx_sok
+    cmp  eax, CTX_HINT_SEAL_NEED_FISH
+    je   .cx_sem
+    cmp  eax, CTX_HINT_AIRBORNE
+    je   .cx_air
+    cmp  eax, CTX_HINT_POUCH_HEAVY
+    je   .cx_hvy
+    cmp  eax, CTX_HINT_RAMP_AHEAD
+    je   .cx_rmp
+    cmp  eax, CTX_HINT_TURBO_WATER
+    je   .cx_wat
+
+    lea  rbx, [str_cx_def1]
+    lea  r12, [str_cx_def2]
+    jmp  .cx_render
+.cx_gull:
+    lea  rbx, [str_cx_gull1]
+    lea  r12, [str_cx_gull2]
+    jmp  .cx_render
+.cx_crab:
+    lea  rbx, [str_cx_crab1]
+    lea  r12, [str_cx_crab2]
+    jmp  .cx_render
+.cx_puf:
+    lea  rbx, [str_cx_puf1]
+    lea  r12, [str_cx_puf2]
+    jmp  .cx_render
+.cx_sok:
+    lea  rbx, [str_cx_s_ok1]
+    lea  r12, [str_cx_s_ok2]
+    jmp  .cx_render
+.cx_sem:
+    lea  rbx, [str_cx_s_em1]
+    lea  r12, [str_cx_s_em2]
+    jmp  .cx_render
+.cx_air:
+    lea  rbx, [str_cx_air1]
+    lea  r12, [str_cx_air2]
+    jmp  .cx_render
+.cx_hvy:
+    lea  rbx, [str_cx_hvy1]
+    lea  r12, [str_cx_hvy2]
+    jmp  .cx_render
+.cx_rmp:
+    lea  rbx, [str_cx_rmp1]
+    lea  r12, [str_cx_rmp2]
+    jmp  .cx_render
+.cx_wat:
+    lea  rbx, [str_cx_wat1]
+    lea  r12, [str_cx_wat2]
+
+.cx_render:
+    mov   rdi, rbx
+    movss xmm0, [rbp - 48]
+    mov   eax, __float32__(12.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    movss xmm1, [rbp - 52]
+    mov   eax, __float32__(27.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(1.5)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.40)
+    movd  xmm3, eax
+    movss xmm4, [h_one]
+    mov   eax, __float32__(0.92)
+    movd  xmm5, eax
+    call draw_text_shadow
+
+    mov   rdi, r12
+    movss xmm0, [rbp - 48]
+    mov   eax, __float32__(12.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    movss xmm1, [rbp - 52]
+    mov   eax, __float32__(46.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(1.5)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.92)
+    movd  xmm3, eax
+    mov   eax, __float32__(0.96)
+    movd  xmm4, eax
+    movss xmm5, [h_one]
     call draw_text_shadow
 
     ; =========================================================================
@@ -1250,7 +1696,6 @@ render_hud_2d:
     movd  xmm5, eax
     call draw_text_shadow
 
-    ; Print 8 control lines neatly
     %macro HELP_LINE 2
         lea   rdi, [%1]
         movss xmm0, [rbp - 32]
@@ -1277,17 +1722,17 @@ render_hud_2d:
     HELP_LINE str_h6, 134.0
     HELP_LINE str_h7, 152.0
     HELP_LINE str_h8, 170.0
-    jmp  .check_banner
+    jmp  .check_tutorial_card
 
 .help_collapsed:
     lea  rdi, [str_f1_show]
     movss xmm0, [rbp - 32]
-    mov   eax, __float32__(20.0)
+    mov   eax, __float32__(16.0)
     movd  xmm1, eax
     addss xmm0, xmm1
     mov   eax, __float32__(22.0)
     movd  xmm1, eax
-    mov   eax, __float32__(1.8)
+    mov   eax, __float32__(1.75)
     movd  xmm2, eax
     movss xmm3, [h_one]
     mov   eax, __float32__(0.90)
@@ -1297,7 +1742,258 @@ render_hud_2d:
     call draw_text_shadow
 
     ; =========================================================================
-    ; 6. CENTER ACTION CALLOUT BANNER!
+    ; 5B. GUIDED 6-STEP HANDS-ON TUTORIAL CARD (TUT_STEP_RIDE .. TUT_STEP_TURBO)
+    ;     Fits cleanly at x = 368..874 (width 506, between 352 and 886!), y = 130
+    ; =========================================================================
+.check_tutorial_card:
+    mov  eax, [tutorial_stage]
+    cmp  eax, TUT_STEP_RIDE
+    jl   .check_banner
+    cmp  eax, TUT_STEP_TURBO
+    jg   .check_banner
+
+    movss xmm0, [rbp - 12]
+    mov   eax, __float32__(272.0)
+    movd  xmm1, eax
+    subss xmm0, xmm1
+    movss [rbp - 56], xmm0      ; tx = cx - 272 (368 on 1280px)
+
+    ; Tutorial Card backdrop + golden top strip
+    mov  eax, __float32__(0.04)
+    movd xmm0, eax
+    mov  eax, __float32__(0.14)
+    movd xmm1, eax
+    mov  eax, __float32__(0.24)
+    movd xmm2, eax
+    mov  eax, __float32__(0.84)
+    movd xmm3, eax
+    call glColor4f wrt ..plt
+
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(128.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(506.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(122.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    movss xmm0, [h_one]
+    mov   eax, __float32__(0.82)
+    movd  xmm1, eax
+    mov   eax, __float32__(0.18)
+    movd  xmm2, eax
+    movss xmm3, [h_one]
+    call glColor4f wrt ..plt
+
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(128.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(506.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(5.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    ; "[T] SKIP" badge at top-right of tutorial card
+    lea   rdi, [str_t_skip]
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(414.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    mov   eax, __float32__(139.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(1.6)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.72)
+    movd  xmm3, eax
+    mov   eax, __float32__(0.88)
+    movd  xmm4, eax
+    movss xmm5, [h_one]
+    call draw_text_shadow
+
+    ; Dispatch step strings: rbx = hdr, r12 = line1, [rbp-64] = line2, [rbp-88] = goal
+    mov  eax, [tutorial_stage]
+    cmp  eax, TUT_STEP_RIDE
+    je   .ts1
+    cmp  eax, TUT_STEP_SCOOP
+    je   .ts2
+    cmp  eax, TUT_STEP_GLIDE
+    je   .ts3
+    cmp  eax, TUT_STEP_BELL
+    je   .ts4
+    cmp  eax, TUT_STEP_DELIVER
+    je   .ts5
+
+    ; Step 6
+    lea  rbx, [str_t6_hdr]
+    lea  r12, [str_t6_l1]
+    lea  rax, [str_t6_l2]
+    mov  [rbp - 64], rax
+    lea  rax, [str_t6_goal]
+    mov  [rbp - 88], rax
+    jmp  .ts_draw
+
+.ts1:
+    lea  rbx, [str_t1_hdr]
+    lea  r12, [str_t1_l1]
+    lea  rax, [str_t1_l2]
+    mov  [rbp - 64], rax
+    lea  rax, [str_t1_goal]
+    mov  [rbp - 88], rax
+    jmp  .ts_draw
+.ts2:
+    lea  rbx, [str_t2_hdr]
+    lea  r12, [str_t2_l1]
+    lea  rax, [str_t2_l2]
+    mov  [rbp - 64], rax
+    lea  rax, [str_t2_goal]
+    mov  [rbp - 88], rax
+    jmp  .ts_draw
+.ts3:
+    lea  rbx, [str_t3_hdr]
+    lea  r12, [str_t3_l1]
+    lea  rax, [str_t3_l2]
+    mov  [rbp - 64], rax
+    lea  rax, [str_t3_goal]
+    mov  [rbp - 88], rax
+    jmp  .ts_draw
+.ts4:
+    lea  rbx, [str_t4_hdr]
+    lea  r12, [str_t4_l1]
+    lea  rax, [str_t4_l2]
+    mov  [rbp - 64], rax
+    lea  rax, [str_t4_goal]
+    mov  [rbp - 88], rax
+    jmp  .ts_draw
+.ts5:
+    lea  rbx, [str_t5_hdr]
+    lea  r12, [str_t5_l1]
+    lea  rax, [str_t5_l2]
+    mov  [rbp - 64], rax
+    cmp  dword [pouch_fish], 0
+    jg   .ts5_has_fish
+    lea  rax, [str_t5_need]
+    mov  [rbp - 88], rax
+    jmp  .ts_draw
+.ts5_has_fish:
+    lea  rax, [str_t5_goal]
+    mov  [rbp - 88], rax
+
+.ts_draw:
+    mov   rdi, rbx
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(14.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    mov   eax, __float32__(138.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(1.85)
+    movd  xmm2, eax
+    movss xmm3, [h_one]
+    mov   eax, __float32__(0.86)
+    movd  xmm4, eax
+    mov   eax, __float32__(0.22)
+    movd  xmm5, eax
+    call draw_text_shadow
+
+    mov   rdi, r12
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(14.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    mov   eax, __float32__(162.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(1.65)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.92)
+    movd  xmm3, eax
+    mov   eax, __float32__(0.97)
+    movd  xmm4, eax
+    movss xmm5, [h_one]
+    call draw_text_shadow
+
+    mov   rdi, [rbp - 64]
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(14.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    mov   eax, __float32__(182.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(1.65)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.85)
+    movd  xmm3, eax
+    mov   eax, __float32__(0.94)
+    movd  xmm4, eax
+    movss xmm5, [h_one]
+    call draw_text_shadow
+
+    mov   rdi, [rbp - 88]
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(14.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    mov   eax, __float32__(205.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(1.72)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.32)
+    movd  xmm3, eax
+    movss xmm4, [h_one]
+    mov   eax, __float32__(0.78)
+    movd  xmm5, eax
+    call draw_text_shadow
+
+    ; Tutorial Progress Bar at y = 230
+    mov  eax, __float32__(0.18)
+    movd xmm0, eax
+    mov  eax, __float32__(0.26)
+    movd xmm1, eax
+    mov  eax, __float32__(0.36)
+    movd xmm2, eax
+    mov  eax, __float32__(0.95)
+    movd xmm3, eax
+    call glColor4f wrt ..plt
+
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(14.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    mov   eax, __float32__(230.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(478.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(10.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    movss xmm0, [h_one]
+    mov   eax, __float32__(0.85)
+    movd  xmm1, eax
+    mov   eax, __float32__(0.20)
+    movd  xmm2, eax
+    movss xmm3, [h_one]
+    call glColor4f wrt ..plt
+
+    movss xmm2, [tutorial_progress]
+    maxss xmm2, [h_zero]
+    minss xmm2, [h_one]
+    mov   eax, __float32__(478.0)
+    movd  xmm3, eax
+    mulss xmm2, xmm3
+    movss xmm0, [rbp - 56]
+    mov   eax, __float32__(14.0)
+    movd  xmm1, eax
+    addss xmm0, xmm1
+    mov   eax, __float32__(230.0)
+    movd  xmm1, eax
+    mov   eax, __float32__(10.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    ; =========================================================================
+    ; 6. TWO-LINE DETAILED CENTER ACTION CALLOUT BANNER!
     ; =========================================================================
 .check_banner:
     movss xmm0, [banner_timer]
@@ -1329,57 +2025,117 @@ render_hud_2d:
     je   .b11
     cmp  eax, BANNER_HYDROPLANE
     je   .b12
+    cmp  eax, BANNER_TUT_GRADUATE
+    je   .b13
     jmp  .check_gameover
 
-.b1:  lea rdi, [str_b_scoop]
+.b1:  lea rbx, [str_b_scoop]
+      lea r12, [str_bs_scoop]
       jmp .b_draw
-.b2:  lea rdi, [str_b_gold]
+.b2:  lea rbx, [str_b_gold]
+      lea r12, [str_bs_gold]
       jmp .b_draw
-.b3:  lea rdi, [str_b_puffer]
+.b3:  lea rbx, [str_b_puffer]
+      lea r12, [str_bs_puffer]
       jmp .b_draw
-.b4:  lea rdi, [str_b_deliv]
+.b4:  lea rbx, [str_b_deliv]
+      lea r12, [str_bs_deliv]
       jmp .b_draw
-.b5:  lea rdi, [str_b_sky]
+.b5:  lea rbx, [str_b_sky]
+      lea r12, [str_bs_sky]
       jmp .b_draw
-.b6:  lea rdi, [str_b_order]
+.b6:  lea rbx, [str_b_order]
+      lea r12, [str_bs_order]
       jmp .b_draw
-.b7:  lea rdi, [str_b_ring]
+.b7:  lea rbx, [str_b_ring]
+      lea r12, [str_bs_ring]
       jmp .b_draw
-.b8:  lea rdi, [str_b_whip]
+.b8:  lea rbx, [str_b_whip]
+      lea r12, [str_bs_whip]
       jmp .b_draw
-.b9:  lea rdi, [str_b_crab]
+.b9:  lea rbx, [str_b_crab]
+      lea r12, [str_bs_crab]
       jmp .b_draw
-.b10: lea rdi, [str_b_honk]
+.b10: lea rbx, [str_b_honk]
+      lea r12, [str_bs_honk]
       jmp .b_draw
-.b11: lea rdi, [str_b_full]
+.b11: lea rbx, [str_b_full]
+      lea r12, [str_bs_full]
       jmp .b_draw
-.b12: lea rdi, [str_b_hydro]
+.b12: lea rbx, [str_b_hydro]
+      lea r12, [str_bs_hydro]
+      jmp .b_draw
+.b13: lea rbx, [str_b_grad]
+      lea r12, [str_bs_grad]
 
 .b_draw:
-    ; Compute string length in ecx to center banner accurately!
-    xor  ecx, ecx
-.b_strlen:
-    cmp  byte [rdi + rcx], 0
-    je   .b_len_ok
-    inc  ecx
-    jmp  .b_strlen
-.b_len_ok:
-    cvtsi2ss xmm1, ecx
-    mov   eax, __float32__(7.2) ; half of (6 * 2.4) per char
-    movd  xmm2, eax
-    mulss xmm1, xmm2
-    movss xmm0, [rbp - 12]
-    subss xmm0, xmm1
-    mov   eax, __float32__(136.0)
+    ; Place banner at y=132 normally, or y=258 if tutorial card is visible!
+    ; Center horizontally at cx - 22 (x=618 on 1280px, exact midpoint between 352 and 886!)
+    mov   eax, __float32__(132.0)
+    cmp   dword [tutorial_stage], TUT_DONE
+    jge   .by_ok
+    mov   eax, __float32__(258.0)
+.by_ok:
     movd  xmm1, eax
-    mov   eax, __float32__(2.4)
+    movss [rbp - 60], xmm1
+
+    movss xmm0, [rbp - 12]
+    mov   eax, __float32__(22.0)
+    movd  xmm2, eax
+    subss xmm0, xmm2
+    movss [rbp - 64], xmm0      ; banner_cx
+
+    ; Subtle translucent backdrop pill behind 2-line event banner for crisp contrast
+    mov  eax, __float32__(0.04)
+    movd xmm0, eax
+    mov  eax, __float32__(0.10)
+    movd xmm1, eax
+    mov  eax, __float32__(0.19)
+    movd xmm2, eax
+    mov  eax, __float32__(0.76)
+    movd xmm3, eax
+    call glColor4f wrt ..plt
+
+    movss xmm0, [rbp - 64]
+    mov   eax, __float32__(258.0)
+    movd  xmm1, eax
+    subss xmm0, xmm1
+    movss xmm1, [rbp - 60]
+    mov   eax, __float32__(6.0)
+    movd  xmm2, eax
+    subss xmm1, xmm2
+    mov   eax, __float32__(516.0)
+    movd  xmm2, eax
+    mov   eax, __float32__(48.0)
+    movd  xmm3, eax
+    call draw_rect_2d
+
+    mov   rdi, rbx
+    movss xmm0, [rbp - 64]
+    movss xmm1, [rbp - 60]
+    mov   eax, __float32__(2.15)
     movd  xmm2, eax
     movss xmm3, [h_one]
     mov   eax, __float32__(0.92)
     movd  xmm4, eax
     mov   eax, __float32__(0.18)
     movd  xmm5, eax
-    call draw_text_shadow
+    call draw_text_centered
+
+    mov   rdi, r12
+    movss xmm0, [rbp - 64]
+    movss xmm1, [rbp - 60]
+    mov   eax, __float32__(22.0)
+    movd  xmm2, eax
+    addss xmm1, xmm2
+    mov   eax, __float32__(1.38)
+    movd  xmm2, eax
+    mov   eax, __float32__(0.85)
+    movd  xmm3, eax
+    mov   eax, __float32__(0.97)
+    movd  xmm4, eax
+    movss xmm5, [h_one]
+    call draw_text_centered
 
     ; =========================================================================
     ; 7. EXPRESS SHIFT COMPLETE SUMMARY OVERLAY (game_over == 1)
@@ -1394,12 +2150,12 @@ render_hud_2d:
     movd xmm1, eax
     mov  eax, __float32__(0.16)
     movd xmm2, eax
-    mov  eax, __float32__(0.86)
+    mov  eax, __float32__(0.88)
     movd xmm3, eax
     call glColor4f wrt ..plt
 
     movss xmm0, [rbp - 12]
-    mov   eax, __float32__(280.0)
+    mov   eax, __float32__(310.0)
     movd  xmm1, eax
     subss xmm0, xmm1
     movss xmm1, [rbp - 8]
@@ -1407,8 +2163,8 @@ render_hud_2d:
     mov   eax, __float32__(120.0)
     movd  xmm2, eax
     subss xmm1, xmm2
-    movss [rbp - 36], xmm1      ; box_y
-    mov   eax, __float32__(560.0)
+    movss [rbp - 36], xmm1
+    mov   eax, __float32__(620.0)
     movd  xmm2, eax
     mov   eax, __float32__(240.0)
     movd  xmm3, eax
@@ -1416,23 +2172,19 @@ render_hud_2d:
 
     lea   rdi, [str_go_title]
     movss xmm0, [rbp - 12]
-    mov   eax, __float32__(230.0)
-    movd  xmm1, eax
-    subss xmm0, xmm1
     movss xmm1, [rbp - 36]
     mov   eax, __float32__(28.0)
     movd  xmm2, eax
     addss xmm1, xmm2
-    mov   eax, __float32__(3.4)
+    mov   eax, __float32__(3.3)
     movd  xmm2, eax
     movss xmm3, [h_one]
     mov   eax, __float32__(0.85)
     movd  xmm4, eax
     mov   eax, __float32__(0.20)
     movd  xmm5, eax
-    call draw_text_shadow
+    call draw_text_centered
 
-    ; Rank based on score
     mov  eax, [score]
     cmp  eax, 4000
     jge  .rk_s
@@ -1452,25 +2204,22 @@ render_hud_2d:
     lea  rdi, [str_go_rank_b]
 .rk_draw:
     movss xmm0, [rbp - 12]
-    mov   eax, __float32__(235.0)
-    movd  xmm1, eax
-    subss xmm0, xmm1
     movss xmm1, [rbp - 36]
     mov   eax, __float32__(86.0)
     movd  xmm2, eax
     addss xmm1, xmm2
-    mov   eax, __float32__(2.3)
+    mov   eax, __float32__(2.2)
     movd  xmm2, eax
     mov   eax, __float32__(0.30)
     movd  xmm3, eax
     movss xmm4, [h_one]
     mov   eax, __float32__(0.85)
     movd  xmm5, eax
-    call draw_text_shadow
+    call draw_text_centered
 
     lea   rdi, [str_best]
     movss xmm0, [rbp - 12]
-    mov   eax, __float32__(110.0)
+    mov   eax, __float32__(100.0)
     movd  xmm1, eax
     subss xmm0, xmm1
     movss xmm1, [rbp - 36]
@@ -1503,21 +2252,18 @@ render_hud_2d:
 
     lea   rdi, [str_go_retry]
     movss xmm0, [rbp - 12]
-    mov   eax, __float32__(245.0)
-    movd  xmm1, eax
-    subss xmm0, xmm1
     movss xmm1, [rbp - 36]
-    mov   eax, __float32__(188.0)
+    mov   eax, __float32__(190.0)
     movd  xmm2, eax
     addss xmm1, xmm2
-    mov   eax, __float32__(2.3)
+    mov   eax, __float32__(1.8)
     movd  xmm2, eax
     movss xmm3, [h_one]
-    mov   eax, __float32__(0.78)
+    mov   eax, __float32__(0.82)
     movd  xmm4, eax
     mov   eax, __float32__(0.35)
     movd  xmm5, eax
-    call draw_text_shadow
+    call draw_text_centered
 
 .hud_restore:
     mov  edi, GL_MODELVIEW
@@ -1540,8 +2286,8 @@ render_hud_2d:
     mov  edi, GL_LIGHTING
     call glEnable wrt ..plt
 
-    mov  rbx, [rbp - 64]
-    mov  r12, [rbp - 72]
+    mov  rbx, [rbp - 72]
+    mov  r12, [rbp - 80]
     mov  rsp, rbp
     pop  rbp
     ret

@@ -170,5 +170,28 @@
 %define BANNER_HONK_DEFLECT         10
 %define BANNER_POUCH_FULL           11
 %define BANNER_HYDROPLANE           12
+%define BANNER_TUT_GRADUATE         13
+
+; --- Interactive Tutorial Stages ---
+%define TUT_WELCOME                 0
+%define TUT_STEP_RIDE               1
+%define TUT_STEP_SCOOP              2
+%define TUT_STEP_GLIDE              3
+%define TUT_STEP_BELL               4
+%define TUT_STEP_DELIVER            5
+%define TUT_STEP_TURBO              6
+%define TUT_DONE                    7
+
+; --- Smart Contextual Coach Hint IDs ---
+%define CTX_HINT_DEFAULT            0
+%define CTX_HINT_SEAGULL_NEAR       1
+%define CTX_HINT_CRAB_NEAR          2
+%define CTX_HINT_PUFFER_READY       3
+%define CTX_HINT_SEAL_READY         4
+%define CTX_HINT_SEAL_NEED_FISH     5
+%define CTX_HINT_AIRBORNE           6
+%define CTX_HINT_POUCH_HEAVY        7
+%define CTX_HINT_RAMP_AHEAD         8
+%define CTX_HINT_TURBO_WATER        9
 
 %endif

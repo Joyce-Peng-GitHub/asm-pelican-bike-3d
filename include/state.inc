@@ -28,12 +28,16 @@ extern trick_pressed
 extern cam_pressed
 extern mode_pressed
 extern reset_pressed
+extern tut_pressed
 extern help_visible
 extern autopilot_on
 %endif
 
 %ifndef IN_GAMEPLAY
-; --- Game Mode & Score State ---
+; --- Game Mode, Tutorial & Score State ---
+extern tutorial_stage
+extern tutorial_progress
+extern context_hint_id
 extern game_over
 extern zen_mode
 extern cam_mode
