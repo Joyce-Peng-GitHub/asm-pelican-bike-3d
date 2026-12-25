@@ -1,0 +1,4 @@
+build/
+pelican_bike
+*.o
+*.ppm
